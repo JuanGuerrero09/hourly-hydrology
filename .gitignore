@@ -221,3 +221,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Project data, papers, and training artifacts
+data/
+papers/
+checkpoints/
+outputs/
+*.pt
+*.ckpt
+
