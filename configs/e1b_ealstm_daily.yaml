@@ -8,7 +8,7 @@ stat_dim: 12
 use_static: true
 hidden_size: 128
 dropout: 0.4
-batch_size: 256
+batch_size: 1024
 loss: nse_star
 epochs: 30
 lr: 0.001

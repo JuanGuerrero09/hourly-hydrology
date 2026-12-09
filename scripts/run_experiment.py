@@ -28,19 +28,26 @@ def build_model(cfg: dict) -> torch.nn.Module:
             dropout=cfg["dropout"],
         )
     if model_type == "ealstm":
-        return HydrologyEALSTM(
+        model = HydrologyEALSTM(
             dyn_dim=cfg["dyn_dim"],
             stat_dim=cfg["stat_dim"],
             hidden_size=cfg["hidden_size"],
             dropout=cfg["dropout"],
         )
+        return torch.jit.script(model)
     raise ValueError(f"Modelo desconocido: {model_type}")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Entrenar experimento hidrológico regional.")
-    parser.add_argument("--config", type=Path, required=True, help="Ruta al archivo YAML.")
-    parser.add_argument("--output-dir", type=Path, default=None, help="Override opcional de output_dir.")
+    parser = argparse.ArgumentParser(
+        description="Entrenar experimento hidrológico regional."
+    )
+    parser.add_argument(
+        "--config", type=Path, required=True, help="Ruta al archivo YAML."
+    )
+    parser.add_argument(
+        "--output-dir", type=Path, default=None, help="Override opcional de output_dir."
+    )
     args = parser.parse_args()
 
     with open(args.config, "r", encoding="utf-8") as f:
@@ -64,14 +71,24 @@ def main() -> None:
         split="val",
         seq_len=cfg["seq_len"],
     )
-    print(f"[{cfg['experiment_id']}] Ventanas -> train: {len(train_ds)} | val: {len(val_ds)}")
+    print(
+        f"[{cfg['experiment_id']}] Ventanas -> train: {len(train_ds)} | val: {len(val_ds)}"
+    )
 
     pin_memory = torch.cuda.is_available()
     train_loader = DataLoader(
-        train_ds, batch_size=cfg["batch_size"], shuffle=True, num_workers=2, pin_memory=pin_memory
+        train_ds,
+        batch_size=cfg["batch_size"],
+        shuffle=True,
+        num_workers=2,
+        pin_memory=pin_memory,
     )
     val_loader = DataLoader(
-        val_ds, batch_size=cfg["batch_size"], shuffle=False, num_workers=2, pin_memory=pin_memory
+        val_ds,
+        batch_size=cfg["batch_size"],
+        shuffle=False,
+        num_workers=2,
+        pin_memory=pin_memory,
     )
 
     model = build_model(cfg)
