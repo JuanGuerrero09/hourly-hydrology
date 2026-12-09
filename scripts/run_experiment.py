@@ -34,7 +34,8 @@ def build_model(cfg: dict) -> torch.nn.Module:
             hidden_size=cfg["hidden_size"],
             dropout=cfg["dropout"],
         )
-        return torch.jit.script(model)
+        # return torch.jit.script(model)
+        return model
     raise ValueError(f"Modelo desconocido: {model_type}")
 
 
