@@ -222,11 +222,11 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Project data, papers, and training artifacts
-data/
-papers/
-checkpoints/
-outputs/
+# Project data, papers, and training artifacts (anchored to repo root with leading /)
+/data/
+/papers/
+/checkpoints/
+/outputs/
 *.pt
 *.ckpt
 
