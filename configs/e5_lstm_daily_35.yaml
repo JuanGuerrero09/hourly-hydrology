@@ -1,0 +1,26 @@
+# E5 (contraste justo 35 vs 35): LSTM diario entrenado exactamente sobre las 35 cuencas de Bloque 2
+experiment_id: e5_lstm_daily_35
+model: lstm
+resolution: daily
+seq_len: 365
+dyn_dim: 4
+stat_dim: 12
+use_static: true
+hidden_size: 128
+dropout: 0.4
+batch_size: 256
+loss: nse_star
+epochs: 30
+lr: 0.001
+lr_schedule:
+  15: 0.0005
+  25: 0.0001
+patience: 6
+grad_clip: 1.0
+checkpoint_every: 5
+seed: 42
+data:
+  daily_dir: data/processed/daily
+  static_path: data/processed/static_attributes_35.csv
+  stats_path: data/processed/scaler_stats.json
+output_dir: outputs/e5_lstm_daily_35

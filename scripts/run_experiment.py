@@ -101,6 +101,7 @@ def main() -> None:
         patience=cfg["patience"],
         grad_clip=cfg["grad_clip"],
         loss_name=cfg["loss"],
+        nse_eps=float(cfg.get("nse_eps", 0.1)),
         use_static=cfg["use_static"],
         checkpoint_every=cfg["checkpoint_every"],
         seed=cfg["seed"],

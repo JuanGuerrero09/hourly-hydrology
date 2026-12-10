@@ -1,0 +1,27 @@
+# E4 (ablación): Paso horario en CAMELS-DE-1h con ventana más corta L=168 h (7 días)
+experiment_id: e4_lstm_hourly_168
+model: lstm
+resolution: hourly
+seq_len: 168
+dyn_dim: 4
+stat_dim: 12
+use_static: true
+hidden_size: 128
+dropout: 0.4
+batch_size: 512
+loss: nse_star
+nse_eps: 0.005  # escalado a mm/h (en diario mm/d es 0.1; 0.1/24 ≈ 0.004)
+epochs: 20
+lr: 0.001
+lr_schedule:
+  10: 0.0005
+  16: 0.0001
+patience: 5
+grad_clip: 1.0
+checkpoint_every: 5
+seed: 42
+data:
+  daily_dir: data/processed/hourly
+  static_path: data/processed/static_attributes_35.csv
+  stats_path: data/processed/scaler_stats_hourly.json
+output_dir: outputs/e4_lstm_hourly_168

@@ -74,10 +74,12 @@ class HydroDataset(Dataset):
         raw_stat = df_static[static_cols].to_numpy(dtype=np.float32)
         norm_stat = (raw_stat - stat_mean_arr) / stat_std_arr
 
-        # Vectores de media/std dinámicos y rango de fechas del split
+        # Vectores de media/std dinámicos y rango de fechas del split (incluye todo el último día en horario)
         dyn_mean_arr = np.array([dyn_mean[c] for c in dyn_cols], dtype=np.float32)
         dyn_std_arr = np.array([dyn_std[c] for c in dyn_cols], dtype=np.float32)
-        start_date, end_date = (pd.Timestamp(d) for d in SPLITS[split])
+        start_str, end_str = SPLITS[split]
+        start_date = pd.Timestamp(start_str)
+        end_exclusive = pd.Timestamp(end_str) + pd.Timedelta(days=1)
 
         self.x_stat: dict[str, np.ndarray] = {}
         self.x_dyn: dict[str, np.ndarray] = {}
@@ -86,14 +88,14 @@ class HydroDataset(Dataset):
         self.dates: dict[str, pd.DatetimeIndex] = {}
         self.samples: list[tuple[str, int]] = []
 
-        # Un solo bucle por cuenca: estáticos, series dinámicas y ventanas válidas
+        # Un solo bucle por cuenca: estáticos, series dinámicas y ventanas válidas vectorizadas
         for gid, row in zip(df_static.index, norm_stat):
             self.x_stat[gid] = row
 
             df = pd.read_csv(
                 daily_dir / f"{gid}.csv", parse_dates=["date"], index_col="date"
             )
-            # X_dyn normalizado [T, D_dyn] (con paréntesis antes de dividir) y Y crudo [T]
+            # X_dyn normalizado [T, D_dyn] y target Y crudo en unidades físicas [T]
             x_arr = (
                 df[dyn_cols].to_numpy(dtype=np.float32) - dyn_mean_arr
             ) / dyn_std_arr
@@ -104,18 +106,19 @@ class HydroDataset(Dataset):
             self.basin_std[gid] = float(basin_std[gid])
             self.dates[gid] = pd.DatetimeIndex(df.index)
 
-            # Ventanas válidas (gid, t) para este split:
-            # empezamos en seq_len - 1 para garantizar L pasos [t - L + 1 : t + 1]
+            if len(df) < self.seq_len:
+                continue
+
+            # Filtro vectorizado O(T) con suma acumulada (clave para series horarias de ~157k pasos)
             dates_idx = self.dates[gid]
-            in_split = (dates_idx >= start_date) & (dates_idx <= end_date)
-            for t in range(self.seq_len - 1, len(df)):
-                if not in_split[t]:
-                    continue
-                if np.isnan(y_arr[t]):
-                    continue
-                if np.isnan(x_arr[t - self.seq_len + 1 : t + 1]).any():
-                    continue
-                self.samples.append((gid, t))
+            in_split = (dates_idx >= start_date) & (dates_idx < end_exclusive)
+            row_has_nan = np.isnan(x_arr).any(axis=1).astype(np.int32)
+            csum = np.concatenate(([0], np.cumsum(row_has_nan)))  # [T + 1]
+
+            t_idx = np.arange(self.seq_len - 1, len(df))
+            win_nans = csum[t_idx + 1] - csum[t_idx + 1 - self.seq_len]
+            valid_mask = in_split[t_idx] & ~np.isnan(y_arr[t_idx]) & (win_nans == 0)
+            self.samples.extend((gid, int(t)) for t in t_idx[valid_mask])
 
     def __len__(self) -> int:
         """Número total de ventanas válidas en este split."""

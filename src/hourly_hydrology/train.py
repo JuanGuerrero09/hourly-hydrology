@@ -39,6 +39,7 @@ class TrainConfig:
     patience: int = 6
     grad_clip: float = 1.0
     loss_name: str = "nse_star"  # "nse_star" o "mse"
+    nse_eps: float = 0.1         # 0.1 en diario (mm/d); ~0.005 en horario (mm/h)
     use_static: bool = True      # False únicamente en E2
     checkpoint_every: int = 5
     seed: int = 42
@@ -49,9 +50,10 @@ def _compute_loss(
     y_hat: torch.Tensor,
     y: torch.Tensor,
     s_b: torch.Tensor,
+    nse_eps: float = 0.1,
 ) -> torch.Tensor:
     if loss_name == "nse_star":
-        return nse_star_loss(y_hat, y, s_b)
+        return nse_star_loss(y_hat, y, s_b, eps=nse_eps)
     if loss_name == "mse":
         return masked_mse_loss(y_hat, y)
     raise ValueError(f"Pérdida desconocida: {loss_name}")
@@ -76,6 +78,7 @@ def train_one_epoch(
     loss_name: str,
     use_static: bool,
     grad_clip: float,
+    nse_eps: float = 0.1,
 ) -> float:
     """Ejecuta una época completa de entrenamiento y devuelve la pérdida media."""
     model.train()
@@ -90,7 +93,7 @@ def train_one_epoch(
 
         optimizer.zero_grad()
         y_hat = _forward_batch(model, x_dyn, x_stat, use_static)  # [B]
-        loss = _compute_loss(loss_name, y_hat, y, s_b)
+        loss = _compute_loss(loss_name, y_hat, y, s_b, nse_eps=nse_eps)
         loss.backward()
         nn.utils.clip_grad_norm_(model.parameters(), max_norm=grad_clip)
         optimizer.step()
@@ -108,6 +111,7 @@ def evaluate_loss(
     device: torch.device,
     loss_name: str,
     use_static: bool,
+    nse_eps: float = 0.1,
 ) -> float:
     """Evalúa la pérdida media en `val` o `test` sin calcular gradientes."""
     model.eval()
@@ -121,7 +125,7 @@ def evaluate_loss(
         s_b = s_b.to(device)        # [B]
 
         y_hat = _forward_batch(model, x_dyn, x_stat, use_static)  # [B]
-        loss = _compute_loss(loss_name, y_hat, y, s_b)
+        loss = _compute_loss(loss_name, y_hat, y, s_b, nse_eps=nse_eps)
         total_loss += float(loss.item())
         n_batches += 1
 
@@ -161,10 +165,10 @@ def fit(
         t0 = time.time()
         train_loss = train_one_epoch(
             model, train_loader, optimizer, device,
-            cfg.loss_name, cfg.use_static, cfg.grad_clip,
+            cfg.loss_name, cfg.use_static, cfg.grad_clip, nse_eps=cfg.nse_eps,
         )
         val_loss = evaluate_loss(
-            model, val_loader, device, cfg.loss_name, cfg.use_static,
+            model, val_loader, device, cfg.loss_name, cfg.use_static, nse_eps=cfg.nse_eps,
         )
         elapsed = time.time() - t0
 
