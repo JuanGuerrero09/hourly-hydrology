@@ -1,0 +1,30 @@
+# E6a: Multi-Frequency LSTM (MF-LSTM, Acuña Espinoza et al. 2025 / CAMELS-DE-1h)
+# 1 año completo de memoria (24 semanas + 193 días + 96 horas = 313 pasos) en 1 solo nn.LSTM
+experiment_id: e6a_mflstm_hourly
+model: mflstm
+resolution: hourly
+dataset_mode: mf
+seq_len: 313
+dyn_dim: 4
+stat_dim: 12
+embed_dim: 8
+use_static: true
+hidden_size: 128
+dropout: 0.4
+batch_size: 1024
+loss: nse_star
+nse_eps: 0.005
+epochs: 12
+lr: 0.0005
+lr_schedule:
+  5: 0.0002
+  8: 0.00005
+patience: 4
+grad_clip: 1.0
+checkpoint_every: 4
+seed: 42
+data:
+  daily_dir: data/processed/hourly
+  static_path: data/processed/static_attributes_35.csv
+  stats_path: data/processed/scaler_stats_hourly.json
+output_dir: outputs/e6a_mflstm_hourly

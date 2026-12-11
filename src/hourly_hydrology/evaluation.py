@@ -20,9 +20,12 @@ from torch.utils.data import DataLoader
 import yaml
 
 from hourly_hydrology.data.dataset import HydroDataset
+from hourly_hydrology.data.multifreq_dataset import MultiFreqDataset
 from hourly_hydrology.metrics import delta_t_peak, fhv, flv, kge, nse
 from hourly_hydrology.models.ealstm import HydrologyEALSTM
 from hourly_hydrology.models.lstm import HydrologyLSTM
+from hourly_hydrology.models.mflstm import HydrologyMFLSTM
+from hourly_hydrology.models.mtslstm import HydrologyMTSLSTM
 
 
 def load_config(config_path: Path) -> dict:
@@ -61,9 +64,24 @@ def load_trained_model(
             hidden_size=cfg["hidden_size"],
             dropout=cfg["dropout"],
         )
+    elif model_type == "mflstm":
+        model = HydrologyMFLSTM(
+            dyn_dim=cfg["dyn_dim"],
+            stat_dim=cfg["stat_dim"],
+            hidden_size=cfg["hidden_size"],
+            embed_dim=cfg.get("embed_dim", 8),
+            dropout=cfg["dropout"],
+        )
+    elif model_type == "mtslstm":
+        model = HydrologyMTSLSTM(
+            dyn_dim=cfg["dyn_dim"],
+            stat_dim=cfg["stat_dim"],
+            hidden_size=cfg["hidden_size"],
+            dropout=cfg["dropout"],
+        )
     else:
         raise ValueError(
-            f"Tipo de modelo no soportado: '{model_type}'. Usa 'lstm' o 'ealstm'."
+            f"Tipo de modelo no soportado: '{model_type}'."
         )
 
     ckpt = torch.load(checkpoint_path, map_location=device, weights_only=True)
@@ -90,14 +108,25 @@ def predict_test_by_basin(
         device = torch.device("cpu")
 
     data_cfg = cfg["data"]
-    test_ds = HydroDataset(
-        daily_dir=Path(data_cfg["daily_dir"]),
-        static_path=Path(data_cfg["static_path"]),
-        stats_path=Path(data_cfg["stats_path"]),
-        split="test",
-        seq_len=cfg["seq_len"],
-        gauge_ids=gauge_ids,
-    )
+    ds_mode = cfg.get("dataset_mode")
+    if ds_mode in ("mf", "mts"):
+        test_ds: HydroDataset | MultiFreqDataset = MultiFreqDataset(
+            hourly_dir=Path(data_cfg["daily_dir"]),
+            static_path=Path(data_cfg["static_path"]),
+            stats_path=Path(data_cfg["stats_path"]),
+            split="test",
+            mode=ds_mode,
+            gauge_ids=gauge_ids,
+        )
+    else:
+        test_ds = HydroDataset(
+            daily_dir=Path(data_cfg["daily_dir"]),
+            static_path=Path(data_cfg["static_path"]),
+            stats_path=Path(data_cfg["stats_path"]),
+            split="test",
+            seq_len=cfg["seq_len"],
+            gauge_ids=gauge_ids,
+        )
 
     loader = DataLoader(
         test_ds,

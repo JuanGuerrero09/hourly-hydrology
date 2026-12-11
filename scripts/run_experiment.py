@@ -13,8 +13,11 @@ from torch.utils.data import DataLoader
 import yaml
 
 from hourly_hydrology.data.dataset import HydroDataset
+from hourly_hydrology.data.multifreq_dataset import MultiFreqDataset
 from hourly_hydrology.models.ealstm import HydrologyEALSTM
 from hourly_hydrology.models.lstm import HydrologyLSTM
+from hourly_hydrology.models.mflstm import HydrologyMFLSTM
+from hourly_hydrology.models.mtslstm import HydrologyMTSLSTM
 from hourly_hydrology.train import TrainConfig, fit
 
 
@@ -28,15 +31,48 @@ def build_model(cfg: dict) -> torch.nn.Module:
             dropout=cfg["dropout"],
         )
     if model_type == "ealstm":
-        model = HydrologyEALSTM(
+        return HydrologyEALSTM(
             dyn_dim=cfg["dyn_dim"],
             stat_dim=cfg["stat_dim"],
             hidden_size=cfg["hidden_size"],
             dropout=cfg["dropout"],
         )
-        # return torch.jit.script(model)
-        return model
+    if model_type == "mflstm":
+        return HydrologyMFLSTM(
+            dyn_dim=cfg["dyn_dim"],
+            stat_dim=cfg["stat_dim"],
+            hidden_size=cfg["hidden_size"],
+            embed_dim=cfg.get("embed_dim", 8),
+            dropout=cfg["dropout"],
+        )
+    if model_type == "mtslstm":
+        return HydrologyMTSLSTM(
+            dyn_dim=cfg["dyn_dim"],
+            stat_dim=cfg["stat_dim"],
+            hidden_size=cfg["hidden_size"],
+            dropout=cfg["dropout"],
+        )
     raise ValueError(f"Modelo desconocido: {model_type}")
+
+
+def build_dataset(cfg: dict, split: str) -> torch.utils.data.Dataset:
+    data_cfg = cfg["data"]
+    ds_mode = cfg.get("dataset_mode")
+    if ds_mode in ("mf", "mts"):
+        return MultiFreqDataset(
+            hourly_dir=Path(data_cfg["daily_dir"]),
+            static_path=Path(data_cfg["static_path"]),
+            stats_path=Path(data_cfg["stats_path"]),
+            split=split,
+            mode=ds_mode,
+        )
+    return HydroDataset(
+        daily_dir=Path(data_cfg["daily_dir"]),
+        static_path=Path(data_cfg["static_path"]),
+        stats_path=Path(data_cfg["stats_path"]),
+        split=split,
+        seq_len=cfg["seq_len"],
+    )
 
 
 def main() -> None:
@@ -57,21 +93,8 @@ def main() -> None:
     output_dir = args.output_dir or Path(cfg["output_dir"])
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    data_cfg = cfg["data"]
-    train_ds = HydroDataset(
-        daily_dir=Path(data_cfg["daily_dir"]),
-        static_path=Path(data_cfg["static_path"]),
-        stats_path=Path(data_cfg["stats_path"]),
-        split="train",
-        seq_len=cfg["seq_len"],
-    )
-    val_ds = HydroDataset(
-        daily_dir=Path(data_cfg["daily_dir"]),
-        static_path=Path(data_cfg["static_path"]),
-        stats_path=Path(data_cfg["stats_path"]),
-        split="val",
-        seq_len=cfg["seq_len"],
-    )
+    train_ds = build_dataset(cfg, split="train")
+    val_ds = build_dataset(cfg, split="val")
     print(
         f"[{cfg['experiment_id']}] Ventanas -> train: {len(train_ds)} | val: {len(val_ds)}"
     )
