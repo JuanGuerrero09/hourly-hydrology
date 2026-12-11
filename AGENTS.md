@@ -19,16 +19,21 @@ Recreación modular en PyTorch de modelos hidrológicos regionales basados en LS
 ├── AGENTS.md
 ├── EXPERIMENTS.md
 ├── pyproject.toml
-├── configs/               # Archivos YAML/JSON por experimento (e1.yaml, e1b_ealstm.yaml, etc.)
-├── data/                  # Ignorado por Git (raw/ y processed/)
+├── configs/               # Archivos YAML por experimento (e1..e6b)
+├── data/                  # Ignorado por Git (/data/raw y /data/processed)
+├── outputs/               # Ignorado por Git (checkpoints best_model.pt e history.json)
 ├── src/
-│   ├── data/              # Carga, muestreo estratificado, escalado y Dataset/DataLoader
-│   ├── models/            # lstm.py (estándar) y ealstm.py (Entity-Aware LSTM)
-│   ├── losses.py          # NSE* loss y MSE
-│   ├── metrics.py         # NSE, KGE (r, alpha, beta), FHV, FLV, delta_t_peak
-│   └── train.py           # Bucle de entrenamiento, early stopping y checkpoints
-├── scripts/               # Scripts ejecutables (preprocess.py, run_experiment.py, evaluate.py)
-└── notebooks/             # Solo lanzadores ligeros para Colab (montar Drive + llamar a src/)
+│   └── hourly_hydrology/
+│       ├── data/          # dataset.py (HydroDataset) y multifreq_dataset.py (MF/MTS)
+│       ├── models/        # lstm.py, ealstm.py, mflstm.py y mtslstm.py
+│       ├── losses.py      # NSE* loss (con eps configurable) y MSE enmascarado
+│       ├── metrics.py     # NSE, KGE (r, alpha, beta), FHV, FLV, delta_t_peak
+│       ├── train.py       # Bucle de entrenamiento, clipping, early stopping y checkpoints
+│       ├── evaluation.py  # Inferencia en test por cuenca, resúmenes y compuerta i
+│       └── plots.py       # Curvas CDF, scatter ΔNSE, PCA de compuerta i e hidrogramas
+├── scripts/               # 01_explore_and_sample.py, 02_preprocess_and_scale.py, 03_preprocess_hourly.py, smoke_test.py, run_experiment.py
+├── tests/                 # Pruebas unitarias con pytest (dataset, losses, models, metrics)
+└── notebooks/             # Lanzador ligero para Colab (colab_runner.ipynb) y cuaderno de resultados (results.ipynb)
 ```
 
 ## 4. Reglas estrictas de código y rigor científico

@@ -49,9 +49,6 @@ class HydroDataset(Dataset):
             seq_len: Longitud de la ventana L (365 en diario, 336 o 168 en horario).
         """
         super().__init__()
-        # TODO 1: Valida `split in SPLITS` y guarda `self.seq_len`.
-        # Carga `scaler_stats.json` con `json.load` y guarda `dyn_cols`, `static_cols`,
-        # `target_col`, y los diccionarios de media/desviación.
         assert split in SPLITS, f"Split inválido: {split}"
         self.seq_len = seq_len
         with open(stats_path, "r", encoding="utf-8") as f:

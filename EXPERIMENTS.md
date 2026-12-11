@@ -10,7 +10,8 @@ Este documento define el protocolo científico para recrear los fundamentos de m
 | :------------------------------------------------------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Arquitectura base LSTM (_many-to-one_) y ventana temporal**                   | **Kratzert et al. (2018)**, _HESS_ — _"Rainfall–runoff modelling using Long Short-Term Memory (LSTM) networks"_                      | Uso de secuencias meteorológicas históricas (`L=365` días) para predecir caudal diario y dinámica de memoria hidrológica.                                   |
 | **Modelación regional, atributos estáticos, EA-LSTM y pérdida $\text{NSE}^\*$** | **Kratzert et al. (2019)**, _HESS_ — _"Towards learning universal, regional, and local hydrological behaviors via machine learning"_ | Entrenamiento conjunto multi-cuenca, función de pérdida $\text{NSE}^*$ normalizada por cuenca y arquitectura **EA-LSTM** con compuerta de entrada estática. |
-| **Salto a paso horario y comparación multiescala**                              | **Gauch et al. (2021)**, _HESS_ — _"Rainfall–runoff prediction at multiple timescales with a single Long Short-Term Memory network"_ | Dinámica de respuesta rápida en resolución horaria (`L=168`–`336` h), costo computacional y contraste frente a agregación diaria.                           |
+| **Salto a paso horario y MTS-LSTM**                                             | **Gauch et al. (2021)**, _HESS_ — _"Rainfall–runoff prediction at multiple timescales with a single Long Short-Term Memory network"_ | Dinámica de respuesta rápida en resolución horaria (`L=168`–`336` h), contraste frente a diario y arquitectura **MTS-LSTM** (diario $\rightarrow$ transferencia `(h, c)` $\rightarrow$ horario). |
+| **LSTM multifrecuencia en una celda (MF-LSTM) y dataset horario**               | **Acuña Espinoza et al. (2025)**, _HESS_ & **Dolich et al. (2026)**, _ESSD_ — _CAMELS-DE-1h_                                         | Secuencia comprimida de 1 año en **313 pasos** (`24` semanales + `193` diarios + `96` horarios) con capas de *embedding* (`embed_dim=8`) sobre **CAMELS-DE-1h**. |
 
 ---
 
@@ -64,20 +65,27 @@ _(Si la disponibilidad de precipitación radar en CAMELS-DE-1h acorta el inicio,
 
 ### C. Función de pérdida $\text{NSE}^*$ (Kratzert et al., 2019)
 
-$$\mathcal{L}_{\text{NSE}^*} = \frac{1}{B} \sum_{k=1}^{B} \frac{(\hat{y}_k - y_k)^2}{(s_{b(k)} + \epsilon)^2}, \qquad \epsilon = 0.1$$
+$$\mathcal{L}_{\text{NSE}^*} = \frac{1}{B} \sum_{k=1}^{B} \frac{(\hat{y}_k - y_k)^2}{(s_{b(k)} + \epsilon)^2}, \qquad \epsilon = 0.1 \text{ (diario, mm/d)} \;\;|\;\; \epsilon = 0.005 \text{ (horario, mm/h)}$$
+
+### D. Arquitecturas multifrecuencia horarias (`E6a` y `E6b`, 1 año = 8,760 h)
+
+- **MF-LSTM (`E6a`, Acuña Espinoza et al., 2025):** comprime `8,760 h` en `313` pasos (`24` semanales + `193` diarios + `96` horarios), proyecta cada frecuencia con su propia capa `Linear(4, 8)` y los pasa por **1 solo `nn.LSTM`**.
+- **MTS-LSTM (`E6b`, Gauch et al., 2021):** `lstm_daily` recorre `351` días, transfiere `(h_d, c_d)` mediante capas lineales (`transfer_h`, `transfer_c`) y `lstm_hourly` recorre las últimas `336` horas arrancando desde ese estado.
 
 ---
 
-## 4. Matriz de experimentos (6 ejecuciones)
+## 4. Matriz de experimentos (8 ejecuciones)
 
-| ID      | Bloque   | Resolución                      | Modelo      | Atributos estáticos     | Pérdida        | Objetivo / Hipótesis                                                                             |
-| :------ | :------- | :------------------------------ | :---------- | :---------------------- | :------------- | :----------------------------------------------------------------------------------------------- |
-| **E1**  | Bloque 1 | Diaria (100 cuencas)            | LSTM        | Sí (concatenados)       | $\text{NSE}^*$ | **Línea base regional** (Kratzert 2018/2019).                                                    |
-| **E1b** | Bloque 1 | Diaria (100 cuencas)            | **EA-LSTM** | Sí (compuerta estática) | $\text{NSE}^*$ | Comparar precisión e interpretabilidad de la compuerta $\mathbf{i}$ frente a E1 (Kratzert 2019). |
-| **E2**  | Bloque 1 | Diaria (100 cuencas)            | LSTM        | **No**                  | $\text{NSE}^*$ | Cuantificar la ganancia real de los atributos físicos de cuenca.                                 |
-| **E3**  | Bloque 1 | Diaria (100 cuencas)            | LSTM        | Sí (concatenados)       | **MSE**        | Demostrar el sesgo del MSE hacia cuencas caudalosas frente a $\text{NSE}^*$.                     |
-| **E4**  | Bloque 2 | Horaria (35 cuencas)            | LSTM        | Sí (concatenados)       | $\text{NSE}^*$ | Salto a paso horario en CAMELS-DE-1h (`L=336` h, ablación `L=168` h) (Gauch 2021).               |
-| **E5**  | Bloque 2 | Horaria vs. Diaria (35 cuencas) | LSTM        | Sí (concatenados)       | $\text{NSE}^*$ | Comparar E4 re-muestreado a diario y en picos horarios contra el modelo diario.                  |
+| ID      | Bloque   | Resolución                      | Modelo       | Atributos estáticos     | Pérdida        | Objetivo / Hipótesis                                                                             |
+| :------ | :------- | :------------------------------ | :----------- | :---------------------- | :------------- | :----------------------------------------------------------------------------------------------- |
+| **E1**  | Bloque 1 | Diaria (100 cuencas)            | LSTM         | Sí (concatenados)       | $\text{NSE}^*$ | **Línea base regional** (Kratzert 2018/2019).                                                    |
+| **E1b** | Bloque 1 | Diaria (100 cuencas)            | **EA-LSTM**  | Sí (compuerta estática) | $\text{NSE}^*$ | Comparar precisión e interpretabilidad de la compuerta $\mathbf{i}$ frente a E1 (Kratzert 2019). |
+| **E2**  | Bloque 1 | Diaria (100 cuencas)            | LSTM         | **No**                  | $\text{NSE}^*$ | Cuantificar la ganancia real de los atributos físicos de cuenca.                                 |
+| **E3**  | Bloque 1 | Diaria (100 cuencas)            | LSTM         | Sí (concatenados)       | **MSE**        | Demostrar el sesgo del MSE hacia cuencas caudalosas frente a $\text{NSE}^*$.                     |
+| **E4**  | Bloque 2 | Horaria (35 cuencas)            | LSTM         | Sí (concatenados)       | $\text{NSE}^*$ | Salto a paso horario en CAMELS-DE-1h (`L=336` h y ablación `L=168` h).                           |
+| **E5**  | Bloque 2 | Diaria (mismas 35 cuencas)      | LSTM         | Sí (concatenados)       | $\text{NSE}^*$ | Contraste justo 35 vs. 35 (diario vs. horario re-muestreado y en picos extremos).                |
+| **E6a** | Bloque 2 | Horaria (35 cuencas, 1 año)     | **MF-LSTM**  | Sí (concatenados)       | $\text{NSE}^*$ | Recuperar memoria estacional de 1 año en 313 pasos (benchmark oficial CAMELS-DE-1h).             |
+| **E6b** | Bloque 2 | Horaria (35 cuencas, 1 año)     | **MTS-LSTM** | Sí (concatenados)       | $\text{NSE}^*$ | Comparar transferencia de estados diario $\rightarrow$ horario (Gauch 2021) frente a MF-LSTM.    |
 
 ---
 

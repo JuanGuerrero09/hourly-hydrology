@@ -262,3 +262,22 @@ def resample_hourly_predictions_to_daily(
         gid: df.resample("D").sum(min_count=24)
         for gid, df in hourly_preds.items()
     }
+
+
+def summarize_by_basin_group(
+    metrics_by_exp: dict[str, pd.DataFrame],
+    basin_meta: pd.DataFrame,
+    group_col: str = "stratum",
+    metric: str = "nse",
+) -> pd.DataFrame:
+    """Calcula la mediana de `metric` agrupada por tipo de cuenca (ej. `stratum` o clase de área)."""
+    cols: dict[str, pd.Series] = {}
+    for exp_name, df in metrics_by_exp.items():
+        common = df.index.intersection(basin_meta.index)
+        joined = df.loc[common, [metric]].join(basin_meta.loc[common, [group_col]])
+        cols[exp_name] = joined.groupby(group_col, observed=True)[metric].median()
+
+    counts = basin_meta[group_col].value_counts()
+    out = pd.DataFrame(cols)
+    out.insert(0, "n_basins", counts.reindex(out.index))
+    return out.sort_index()
