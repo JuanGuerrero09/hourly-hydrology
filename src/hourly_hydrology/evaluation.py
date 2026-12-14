@@ -12,6 +12,8 @@ y `notebooks/results.ipynb` solo importen funciones limpias:
 
 import json
 from pathlib import Path
+import pickle
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -281,3 +283,17 @@ def summarize_by_basin_group(
     out = pd.DataFrame(cols)
     out.insert(0, "n_basins", counts.reindex(out.index))
     return out.sort_index()
+
+
+def save_eval_cache(payload: dict[str, Any], path: Path) -> None:
+    """Guarda en disco (pickle) las predicciones y métricas de test para evitar re-ejecutar inferencia."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "wb") as f:
+        pickle.dump(payload, f, protocol=pickle.HIGHEST_PROTOCOL)
+
+
+def load_eval_cache(path: Path) -> dict[str, Any]:
+    """Carga el diccionario de predicciones y métricas previamente guardado con `save_eval_cache`."""
+    with open(path, "rb") as f:
+        return pickle.load(f)

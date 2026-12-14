@@ -45,3 +45,27 @@ def masked_mse_loss(
         return y_hat.sum() * 0.0
 
     return torch.mean((y_hat[valid] - y[valid]) ** 2)
+
+
+def cross_timescale_consistency_loss(
+    y_hourly_24: torch.Tensor,
+    y_daily: torch.Tensor,
+    mode: str = "sum",
+) -> torch.Tensor:
+    """Penalización de consistencia entre predicciones horarias y diaria (Gauch et al., 2021).
+
+    Args:
+        y_hourly_24: 24 predicciones horarias de un mismo día, shape [B, 24] (mm/h).
+        y_daily: Predicción de la cabeza diaria para ese día, shape [B] (mm/d si mode='sum', mm/h si mode='mean').
+        mode: 'sum' si y_daily está en mm/d (suma de 24h) o 'mean' si ambos están en mm/h.
+
+    Returns:
+        Escalar con el MSE entre la agregación de `y_hourly_24` y `y_daily`.
+    """
+    if mode == "sum":
+        y_agg = y_hourly_24.sum(dim=-1)
+    elif mode == "mean":
+        y_agg = y_hourly_24.mean(dim=-1)
+    else:
+        raise ValueError(f"Unsupported mode: {mode}. Expected 'sum' or 'mean'.")
+    return torch.mean((y_agg - y_daily) ** 2)

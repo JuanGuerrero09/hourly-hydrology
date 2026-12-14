@@ -227,6 +227,7 @@ __marimo__/
 /papers/
 /checkpoints/
 /outputs/
+/thesis/
 *.pt
 *.ckpt
 
