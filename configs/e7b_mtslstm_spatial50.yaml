@@ -1,0 +1,30 @@
+# E7b: MTS-LSTM estándar en Spatial Split (50 cuencas, 2001-2024: 40 train/val, 10 unseen test)
+experiment_id: e7b_mtslstm_spatial50
+model: mtslstm
+resolution: hourly
+dataset_mode: mts
+seq_len: 687
+dyn_dim: 4
+stat_dim: 12
+use_static: true
+predict_daily: false
+hidden_size: 128
+dropout: 0.4
+batch_size: 1024
+loss: nse_star
+nse_eps: 0.005
+epochs: 12
+lr: 0.0005
+lr_schedule:
+  5: 0.0002
+  8: 0.00005
+patience: 4
+grad_clip: 1.0
+checkpoint_every: 1
+seed: 42
+data:
+  daily_dir: data/processed/hourly_50
+  static_path: data/processed/static_attributes_50.csv
+  stats_path: data/processed/scaler_stats_spatial_50.json
+  gauge_ids_path: data/processed/basins_spatial_40_train.csv
+output_dir: outputs/e7b_mtslstm_spatial50

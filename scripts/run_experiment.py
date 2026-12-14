@@ -8,6 +8,7 @@ import argparse
 import json
 from pathlib import Path
 
+import pandas as pd
 import torch
 from torch.utils.data import DataLoader
 import yaml
@@ -51,6 +52,7 @@ def build_model(cfg: dict) -> torch.nn.Module:
             stat_dim=cfg["stat_dim"],
             hidden_size=cfg["hidden_size"],
             dropout=cfg["dropout"],
+            predict_daily=bool(cfg.get("predict_daily", False)),
         )
     raise ValueError(f"Modelo desconocido: {model_type}")
 
@@ -58,6 +60,9 @@ def build_model(cfg: dict) -> torch.nn.Module:
 def build_dataset(cfg: dict, split: str) -> torch.utils.data.Dataset:
     data_cfg = cfg["data"]
     ds_mode = cfg.get("dataset_mode")
+    gauge_ids = None
+    if data_cfg.get("gauge_ids_path"):
+        gauge_ids = pd.read_csv(data_cfg["gauge_ids_path"])["gauge_id"].tolist()
     if ds_mode in ("mf", "mts"):
         return MultiFreqDataset(
             hourly_dir=Path(data_cfg["daily_dir"]),
@@ -65,6 +70,9 @@ def build_dataset(cfg: dict, split: str) -> torch.utils.data.Dataset:
             stats_path=Path(data_cfg["stats_path"]),
             split=split,
             mode=ds_mode,
+            gauge_ids=gauge_ids,
+            splits=data_cfg.get("splits"),
+            return_daily_target=bool(cfg.get("predict_daily", False)),
         )
     return HydroDataset(
         daily_dir=Path(data_cfg["daily_dir"]),
@@ -72,6 +80,7 @@ def build_dataset(cfg: dict, split: str) -> torch.utils.data.Dataset:
         stats_path=Path(data_cfg["stats_path"]),
         split=split,
         seq_len=cfg["seq_len"],
+        gauge_ids=gauge_ids,
     )
 
 
@@ -84,6 +93,9 @@ def main() -> None:
     )
     parser.add_argument(
         "--output-dir", type=Path, default=None, help="Override opcional de output_dir."
+    )
+    parser.add_argument(
+        "--no-resume", action="store_true", help="Ignorar last_checkpoint.pt y empezar desde época 1."
     )
     args = parser.parse_args()
 
@@ -126,7 +138,11 @@ def main() -> None:
         loss_name=cfg["loss"],
         nse_eps=float(cfg.get("nse_eps", 0.1)),
         use_static=cfg["use_static"],
+        predict_daily=bool(cfg.get("predict_daily", False)),
+        daily_loss_weight=float(cfg.get("daily_loss_weight", 0.5)),
+        consistency_weight=float(cfg.get("consistency_weight", 0.1)),
         checkpoint_every=cfg["checkpoint_every"],
+        resume=not args.no_resume,
         seed=cfg["seed"],
     )
 

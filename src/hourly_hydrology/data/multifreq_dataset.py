@@ -40,15 +40,20 @@ class MultiFreqDataset(Dataset):
         split: str,
         mode: str = "mf",
         gauge_ids: list[str] | None = None,
+        splits: dict[str, tuple[str, str] | list[str]] | None = None,
+        return_daily_target: bool = False,
     ) -> None:
         super().__init__()
-        assert split in SPLITS, f"Split inválido: {split}"
         assert mode in ("mf", "mts"), f"Modo inválido: {mode} (usa 'mf' o 'mts')"
         self.mode = mode
         self.total_hours = TOTAL_HOURS
+        self.return_daily_target = return_daily_target
 
         with open(stats_path, "r", encoding="utf-8") as f:
             stats = json.load(f)
+
+        active_splits = splits or stats.get("splits") or SPLITS
+        assert split in active_splits, f"Split inválido: {split}"
 
         dyn_cols = stats["dyn_cols"]
         static_cols = stats["static_cols"]
@@ -64,7 +69,7 @@ class MultiFreqDataset(Dataset):
             df_static = df_static.loc[gauge_ids]
         norm_stat = (df_static[static_cols].to_numpy(dtype=np.float32) - stat_mean) / stat_std
 
-        start_str, end_str = SPLITS[split]
+        start_str, end_str = active_splits[split]
         start_date = pd.Timestamp(start_str)
         end_exclusive = pd.Timestamp(end_str) + pd.Timedelta(days=1)
 
@@ -86,7 +91,8 @@ class MultiFreqDataset(Dataset):
 
             self.x_dyn[gid] = x_arr
             self.y[gid] = y_arr
-            self.basin_std[gid] = float(stats["basin_std"][gid])
+            # En cuencas no vistas (spatial split test), `gid` no existe en basin_std de train
+            self.basin_std[gid] = float(stats["basin_std"].get(gid, 1.0))
             self.dates[gid] = pd.DatetimeIndex(df.index)
 
             if len(df) < self.total_hours:
@@ -128,12 +134,20 @@ class MultiFreqDataset(Dataset):
             x_h = win[d_end:]
             x_comp = np.concatenate([x_d, x_h], axis=0)       # [687, D_dyn]
 
-        return (
+        base_tuple = (
             torch.from_numpy(x_comp),
             torch.from_numpy(self.x_stat[gid]),
             torch.tensor(self.y[gid][t], dtype=torch.float32),
             torch.tensor(self.basin_std[gid], dtype=torch.float32),
         )
+        if not self.return_daily_target:
+            return base_tuple
+
+        # Promedio observado de las últimas 24 h (Día 365 en mm/h) para supervisar y_daily
+        y_last_24 = self.y[gid][t - 23 : t + 1]
+        valid_24 = np.isfinite(y_last_24)
+        y_daily_obs = float(np.nanmean(y_last_24)) if valid_24.sum() >= 18 else float("nan")
+        return (*base_tuple, torch.tensor(y_daily_obs, dtype=torch.float32))
 
     def get_sample_info(self, idx: int) -> tuple[str, pd.Timestamp]:
         gid, t = self.samples[idx]

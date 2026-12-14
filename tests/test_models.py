@@ -149,3 +149,27 @@ def test_cross_timescale_consistency_loss() -> None:
 
     y_d_off = torch.full((4,), 14.0, dtype=torch.float32)  # error = 2.0 -> MSE = 4.0
     assert torch.isclose(cross_timescale_consistency_loss(y_h, y_d_off, mode="sum"), torch.tensor(4.0))
+
+
+def test_mtslstm_dual_head_with_hourly_24_and_consistency_grad() -> None:
+    from hourly_hydrology.losses import cross_timescale_consistency_loss
+
+    model = HydrologyMTSLSTM(
+        dyn_dim=4, stat_dim=12, hidden_size=64, dropout=0.4, predict_daily=True
+    )
+    x_dyn = torch.randn(4, 687, 4, dtype=torch.float32)
+    x_stat = torch.randn(4, 12, dtype=torch.float32)
+
+    y_h, y_d, y_h_24 = model(x_dyn, x_stat, return_hourly_24=True)
+    assert y_h.shape == (4,)
+    assert y_d.shape == (4,)
+    assert y_h_24.shape == (4, 24)
+    assert torch.isfinite(y_h_24).all()
+
+    loss = y_h.pow(2).mean() + 0.5 * y_d.pow(2).mean() + 0.1 * cross_timescale_consistency_loss(
+        y_h_24, y_d, mode="mean"
+    )
+    loss.backward()
+    for name, param in model.named_parameters():
+        assert param.grad is not None, f"Gradiente faltante en {name}"
+        assert torch.isfinite(param.grad).all(), f"Gradiente no finito en {name}"

@@ -57,16 +57,20 @@ class HydrologyMTSLSTM(nn.Module):
         self,
         x_dyn: torch.Tensor,
         x_stat: torch.Tensor,
-    ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
+        return_hourly_24: bool = False,
+    ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor] | tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """Paso hacia adelante de MTS-LSTM.
 
         Args:
             x_dyn: Secuencia empaquetada [351 diarios || 336 horarios], shape [B, 687, D_dyn].
             x_stat: Atributos estáticos, shape [B, D_stat].
+            return_hourly_24: Si True (y `predict_daily=True`), devuelve también las 24 predicciones
+                horarias del Día 365 (`y_hourly_24`, shape [B, 24]) para pérdida de consistencia.
 
         Returns:
             Si `predict_daily=False`: `y_hourly` (mm/h), shape [B].
-            Si `predict_daily=True`: tupla `(y_hourly, y_daily)`, ambas con shape [B].
+            Si `predict_daily=True` y `return_hourly_24=False`: `(y_hourly, y_daily)`, ambas [B].
+            Si `predict_daily=True` y `return_hourly_24=True`: `(y_hourly, y_daily, y_hourly_24)`.
         """
         expected_len = MTS_DAILY_STEPS + MTS_HOURLY_STEPS
         assert x_dyn.shape[1] == expected_len, (
@@ -97,9 +101,22 @@ class HydrologyMTSLSTM(nn.Module):
         h_last = self.dropout(out_h[:, -1, :])  # [B, H]
         y_hourly = self.head(h_last).squeeze(-1)  # [B]
 
-        if self.predict_daily:
-            d_last = self.dropout(out_d[:, -1, :])  # [B, H]
-            y_daily = self.head_daily(d_last).squeeze(-1)  # [B]
-            return (y_hourly, y_daily)
-        else:
+        if not self.predict_daily:
             return y_hourly
+
+        # 4) Continuar el mismo lstm_daily sobre los últimos 14 días (agregando x_h) hasta el Día 365
+        n_tail_days = MTS_HOURLY_STEPS // 24  # 14 días
+        x_h_daily = x_h.reshape(x_h.shape[0], n_tail_days, 24, self.dyn_dim).mean(dim=2)  # [B, 14, D_dyn]
+        stat_tail = x_stat.unsqueeze(1).expand(-1, n_tail_days, -1)  # [B, 14, D_stat]
+        out_d_tail, _ = self.lstm_daily(
+            torch.cat([x_h_daily, stat_tail], dim=-1), (h_d, c_d)
+        )  # [B, 14, H]
+        d_last = self.dropout(out_d_tail[:, -1, :])  # [B, H] (Día 365)
+        y_daily = self.head_daily(d_last).squeeze(-1)  # [B]
+
+        if not return_hourly_24:
+            return (y_hourly, y_daily)
+
+        # 24 predicciones horarias del Día 365 para consistencia cruzada con y_daily
+        y_hourly_24 = self.head(self.dropout(out_h[:, -24:, :])).squeeze(-1)  # [B, 24]
+        return (y_hourly, y_daily, y_hourly_24)
