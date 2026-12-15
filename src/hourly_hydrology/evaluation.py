@@ -80,6 +80,7 @@ def load_trained_model(
             stat_dim=cfg["stat_dim"],
             hidden_size=cfg["hidden_size"],
             dropout=cfg["dropout"],
+            predict_daily=bool(cfg.get("predict_daily", False)),
         )
     else:
         raise ValueError(
@@ -134,7 +135,7 @@ def predict_test_by_basin(
         test_ds,
         batch_size=batch_size,
         shuffle=False,
-        num_workers=0,
+        num_workers=2 if device.type == "cuda" else 0,
         pin_memory=(device.type == "cuda"),
     )
 
@@ -143,9 +144,10 @@ def predict_test_by_basin(
     for x_dyn, x_stat, y, _ in loader:
         x_dyn = x_dyn.to(device)  # [B, L, D_dyn]
         if cfg["use_static"]:
-            y_hat = model(x_dyn, x_stat.to(device))  # [B]
+            out = model(x_dyn, x_stat.to(device))
         else:
-            y_hat = model(x_dyn, None)               # [B]
+            out = model(x_dyn, None)
+        y_hat = out[0] if isinstance(out, tuple) else out  # [B] (caudal horario)
         obs_chunks.append(y.numpy())
         sim_chunks.append(y_hat.cpu().numpy())
 
