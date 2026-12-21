@@ -1,7 +1,7 @@
 [project]
 name = "hourly-hydrology"
 version = "0.1.0"
-description = "Add your description here"
+description = "Regional daily and hourly rainfall-runoff LSTM models on CAMELS-DE-1h"
 readme = "README.md"
 authors = [
     { name = "Juan David Guerrero Delgado", email = "juanguerrero09mc@gmail.com" }

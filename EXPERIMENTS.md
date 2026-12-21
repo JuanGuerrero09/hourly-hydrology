@@ -74,7 +74,7 @@ $$\mathcal{L}_{\text{NSE}^*} = \frac{1}{B} \sum_{k=1}^{B} \frac{(\hat{y}_k - y_k
 
 ---
 
-## 4. Matriz de experimentos (8 ejecuciones)
+## 4. Matriz de experimentos (11 ejecuciones)
 
 | ID      | Bloque   | Resolución                      | Modelo       | Atributos estáticos     | Pérdida        | Objetivo / Hipótesis                                                                             |
 | :------ | :------- | :------------------------------ | :----------- | :---------------------- | :------------- | :----------------------------------------------------------------------------------------------- |
@@ -86,6 +86,9 @@ $$\mathcal{L}_{\text{NSE}^*} = \frac{1}{B} \sum_{k=1}^{B} \frac{(\hat{y}_k - y_k
 | **E5**  | Bloque 2 | Diaria (mismas 35 cuencas)      | LSTM         | Sí (concatenados)       | $\text{NSE}^*$ | Contraste justo 35 vs. 35 (diario vs. horario re-muestreado y en picos extremos).                |
 | **E6a** | Bloque 2 | Horaria (35 cuencas, 1 año)     | **MF-LSTM**  | Sí (concatenados)       | $\text{NSE}^*$ | Recuperar memoria estacional de 1 año en 313 pasos (benchmark oficial CAMELS-DE-1h).             |
 | **E6b** | Bloque 2 | Horaria (35 cuencas, 1 año)     | **MTS-LSTM** | Sí (concatenados)       | $\text{NSE}^*$ | Comparar transferencia de estados diario $\rightarrow$ horario (Gauch 2021) frente a MF-LSTM.    |
+| **E7a** | Bloque 3 | Horaria (50 cuencas, 2001–2024) | **MF-LSTM**  | Sí (concatenados)       | $\text{NSE}^*$ | Generalización temporal (40 vistas) y espacial PUB (10 no vistas) con MF-LSTM.                   |
+| **E7b** | Bloque 3 | Horaria (50 cuencas, 2001–2024) | **MTS-LSTM** | Sí (concatenados)       | $\text{NSE}^*$ | Generalización temporal (40 vistas) y espacial PUB (10 no vistas) con MTS-LSTM.                  |
+| **E7c** | Bloque 3 | Horaria (50 cuencas, 2001–2024) | **MTS-LSTM** (dual head) | Sí (concatenados) | $\text{NSE}^* + \mathcal{L}_{\text{cons}}$ | MTS-LSTM con cabeza diaria y pérdida de consistencia entre escalas (`daily_loss_weight=0.5`, `consistency_weight=0.1`). |
 
 ---
 
