@@ -49,6 +49,8 @@ class TrainConfig:
     daily_loss_weight: float = 0.5
     consistency_weight: float = 0.1
     checkpoint_every: int = 5
+    max_batches_per_epoch: int | None = None
+    max_val_batches: int | None = None
     resume: bool = True          # Reanuda desde last_checkpoint.pt si existe
     seed: int = 42
 
@@ -90,8 +92,9 @@ def train_one_epoch(
     predict_daily: bool = False,
     daily_loss_weight: float = 0.5,
     consistency_weight: float = 0.1,
+    max_batches: int | None = None,
 ) -> float:
-    """Ejecuta una época completa de entrenamiento y devuelve la pérdida media."""
+    """Ejecuta una época de entrenamiento (completa o acotada a max_batches) y devuelve la pérdida media."""
     model.train()
     total_loss = 0.0
     n_batches = 0
@@ -120,6 +123,8 @@ def train_one_epoch(
 
         total_loss += float(loss.item())
         n_batches += 1
+        if max_batches is not None and n_batches >= max_batches:
+            break
 
     return total_loss / max(n_batches, 1)
 
@@ -133,6 +138,7 @@ def evaluate_loss(
     use_static: bool,
     nse_eps: float = 0.1,
     predict_daily: bool = False,
+    max_batches: int | None = None,
 ) -> float:
     """Evalúa la pérdida media (en escala horaria) en `val` o `test` sin gradientes."""
     model.eval()
@@ -152,6 +158,8 @@ def evaluate_loss(
         loss = _compute_loss(loss_name, y_hat, y, s_b, nse_eps=nse_eps)
         total_loss += float(loss.item())
         n_batches += 1
+        if max_batches is not None and n_batches >= max_batches:
+            break
 
     return total_loss / max(n_batches, 1)
 
@@ -176,7 +184,7 @@ def fit(
     best_val_loss = float("inf")
     epochs_no_improve = 0
     start_epoch = 1
-    history: dict[str, list[float]] = {"train_loss": [], "val_loss": [], "lr": []}
+    history: dict[str, list[float]] = {"train_loss": [], "val_loss": [], "lr": [], "epoch_time_s": []}
 
     last_ckpt_path = output_dir / "last_checkpoint.pt"
     if cfg.resume and last_ckpt_path.exists():
@@ -210,17 +218,20 @@ def fit(
             predict_daily=cfg.predict_daily,
             daily_loss_weight=cfg.daily_loss_weight,
             consistency_weight=cfg.consistency_weight,
+            max_batches=cfg.max_batches_per_epoch,
         )
         val_loss = evaluate_loss(
             model, val_loader, device, cfg.loss_name, cfg.use_static,
             nse_eps=cfg.nse_eps,
             predict_daily=cfg.predict_daily,
+            max_batches=cfg.max_val_batches,
         )
         elapsed = time.time() - t0
 
         history["train_loss"].append(train_loss)
         history["val_loss"].append(val_loss)
         history["lr"].append(current_lr)
+        history.setdefault("epoch_time_s", []).append(round(elapsed, 2))
 
         print(
             f"Epoch {epoch:02d}/{cfg.epochs} | lr={current_lr:.1e} | "

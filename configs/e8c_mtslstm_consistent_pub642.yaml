@@ -1,0 +1,34 @@
+# E8c: MTS-LSTM dual-head + consistencia en PUB-642 (50–500 km², 7 variables AIFS)
+experiment_id: e8c_mtslstm_consistent_pub642
+model: mtslstm
+resolution: hourly
+dataset_mode: mts
+seq_len: 687
+dyn_dim: 7
+stat_dim: 12
+use_static: true
+predict_daily: true
+daily_loss_weight: 0.5
+consistency_weight: 0.1
+hidden_size: 128
+dropout: 0.4
+batch_size: 1024
+loss: nse_star
+nse_eps: 0.005
+epochs: 15
+max_batches_per_epoch: 5000
+max_val_batches: 1500
+lr: 0.0005
+lr_schedule:
+  6: 0.0002
+  11: 0.00005
+patience: 4
+grad_clip: 1.0
+checkpoint_every: 1
+seed: 42
+data:
+  daily_dir: data/processed/pub_642
+  static_path: data/processed/static_attributes_pub642.csv
+  stats_path: data/processed/scaler_stats_pub642.json
+  gauge_ids_path: data/processed/basins_pub642_train.csv
+output_dir: outputs/e8c_mtslstm_consistent_pub642

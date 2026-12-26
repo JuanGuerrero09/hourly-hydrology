@@ -78,43 +78,68 @@ class MultiFreqDataset(Dataset):
         self.y: dict[str, np.ndarray] = {}
         self.basin_std: dict[str, float] = {}
         self.dates: dict[str, pd.DatetimeIndex] = {}
-        self.samples: list[tuple[str, int]] = []
+        self.gid_list: list[str] = []
+        sample_gid_chunks: list[np.ndarray] = []
+        sample_t_chunks: list[np.ndarray] = []
 
         for gid, row in zip(df_static.index, norm_stat):
             self.x_stat[gid] = row
 
-            df = pd.read_csv(
-                hourly_dir / f"{gid}.csv", parse_dates=["date"], index_col="date"
-            )
-            x_arr = (df[dyn_cols].to_numpy(dtype=np.float32) - dyn_mean) / dyn_std
-            y_arr = df[target_col].to_numpy(dtype=np.float32)
+            npz_path = hourly_dir / f"{gid}.npz"
+            if npz_path.exists():
+                with np.load(npz_path) as data:
+                    raw_x = data["x_dyn"].astype(np.float32, copy=False)
+                    y_arr = data["y"].astype(np.float32, copy=False)
+                    raw_ts = data["dates_ns"]
+                    ts_unit = "ns" if int(raw_ts[-1]) > 10**16 else "us"
+                    dates_idx = pd.DatetimeIndex(pd.to_datetime(raw_ts, unit=ts_unit))
+                x_arr = (raw_x - dyn_mean) / dyn_std
+            else:
+                df = pd.read_csv(
+                    hourly_dir / f"{gid}.csv", parse_dates=["date"], index_col="date"
+                )
+                x_arr = (df[dyn_cols].to_numpy(dtype=np.float32) - dyn_mean) / dyn_std
+                y_arr = df[target_col].to_numpy(dtype=np.float32)
+                dates_idx = pd.DatetimeIndex(df.index)
 
             self.x_dyn[gid] = x_arr
             self.y[gid] = y_arr
             # En cuencas no vistas (spatial split test), `gid` no existe en basin_std de train
             self.basin_std[gid] = float(stats["basin_std"].get(gid, 1.0))
-            self.dates[gid] = pd.DatetimeIndex(df.index)
+            self.dates[gid] = dates_idx
 
-            if len(df) < self.total_hours:
+            if len(y_arr) < self.total_hours:
                 continue
 
-            dates_idx = self.dates[gid]
             in_split = (dates_idx >= start_date) & (dates_idx < end_exclusive)
             row_has_nan = np.isnan(x_arr).any(axis=1).astype(np.int32)
             csum = np.concatenate(([0], np.cumsum(row_has_nan)))
 
-            t_idx = np.arange(self.total_hours - 1, len(df))
+            t_idx = np.arange(self.total_hours - 1, len(y_arr), dtype=np.int32)
             win_nans = csum[t_idx + 1] - csum[t_idx + 1 - self.total_hours]
             valid_mask = in_split[t_idx] & ~np.isnan(y_arr[t_idx]) & (win_nans == 0)
-            self.samples.extend((gid, int(t)) for t in t_idx[valid_mask])
+            valid_t = t_idx[valid_mask]
+            if len(valid_t) > 0:
+                gid_i = len(self.gid_list)
+                self.gid_list.append(gid)
+                sample_gid_chunks.append(np.full(len(valid_t), gid_i, dtype=np.int32))
+                sample_t_chunks.append(valid_t)
+
+        if sample_gid_chunks:
+            self._sample_gid_idx = np.concatenate(sample_gid_chunks)
+            self._sample_t_idx = np.concatenate(sample_t_chunks)
+        else:
+            self._sample_gid_idx = np.empty(0, dtype=np.int32)
+            self._sample_t_idx = np.empty(0, dtype=np.int32)
 
     def __len__(self) -> int:
-        return len(self.samples)
+        return int(len(self._sample_t_idx))
 
     def __getitem__(
         self, idx: int
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
-        gid, t = self.samples[idx]
+        gid = self.gid_list[int(self._sample_gid_idx[idx])]
+        t = int(self._sample_t_idx[idx])
         # Ventana completa de 1 año (8,760 h) terminando en t inclusive -> [8760, D_dyn]
         win = self.x_dyn[gid][t - self.total_hours + 1 : t + 1]
         d_dyn = win.shape[1]
@@ -150,5 +175,6 @@ class MultiFreqDataset(Dataset):
         return (*base_tuple, torch.tensor(y_daily_obs, dtype=torch.float32))
 
     def get_sample_info(self, idx: int) -> tuple[str, pd.Timestamp]:
-        gid, t = self.samples[idx]
+        gid = self.gid_list[int(self._sample_gid_idx[idx])]
+        t = int(self._sample_t_idx[idx])
         return gid, self.dates[gid][t]

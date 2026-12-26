@@ -119,15 +119,23 @@ def main() -> None:
         num_workers=2,
         pin_memory=pin_memory,
     )
+    val_gen = None
+    val_shuffle = False
+    if cfg.get("max_val_batches") is not None:
+        val_shuffle = True
+        val_gen = torch.Generator().manual_seed(int(cfg["seed"]))
     val_loader = DataLoader(
         val_ds,
         batch_size=cfg["batch_size"],
-        shuffle=False,
+        shuffle=val_shuffle,
+        generator=val_gen,
         num_workers=2,
         pin_memory=pin_memory,
     )
 
     model = build_model(cfg)
+    n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    print(f"[{cfg['experiment_id']}] Parámetros entrenables: {n_params:,}")
     lr_schedule = {int(k): float(v) for k, v in (cfg.get("lr_schedule") or {}).items()}
     train_cfg = TrainConfig(
         epochs=cfg["epochs"],
@@ -142,11 +150,14 @@ def main() -> None:
         daily_loss_weight=float(cfg.get("daily_loss_weight", 0.5)),
         consistency_weight=float(cfg.get("consistency_weight", 0.1)),
         checkpoint_every=cfg["checkpoint_every"],
+        max_batches_per_epoch=cfg.get("max_batches_per_epoch"),
+        max_val_batches=cfg.get("max_val_batches"),
         resume=not args.no_resume,
         seed=cfg["seed"],
     )
 
     history = fit(model, train_loader, val_loader, train_cfg, output_dir)
+    history["n_params"] = n_params
 
     with open(output_dir / "history.json", "w", encoding="utf-8") as f:
         json.dump(history, f, indent=2)
