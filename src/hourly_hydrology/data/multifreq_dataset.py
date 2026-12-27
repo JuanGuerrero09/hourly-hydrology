@@ -42,6 +42,7 @@ class MultiFreqDataset(Dataset):
         gauge_ids: list[str] | None = None,
         splits: dict[str, tuple[str, str] | list[str]] | None = None,
         return_daily_target: bool = False,
+        shared_from: "MultiFreqDataset | None" = None,
     ) -> None:
         super().__init__()
         assert mode in ("mf", "mts"), f"Modo inválido: {mode} (usa 'mf' o 'mts')"
@@ -73,57 +74,85 @@ class MultiFreqDataset(Dataset):
         start_date = pd.Timestamp(start_str)
         end_exclusive = pd.Timestamp(end_str) + pd.Timedelta(days=1)
 
-        self.x_stat: dict[str, np.ndarray] = {}
-        self.x_dyn: dict[str, np.ndarray] = {}
-        self.y: dict[str, np.ndarray] = {}
-        self.basin_std: dict[str, float] = {}
-        self.dates: dict[str, pd.DatetimeIndex] = {}
-        self.gid_list: list[str] = []
-        sample_gid_chunks: list[np.ndarray] = []
-        sample_t_chunks: list[np.ndarray] = []
+        if shared_from is not None:
+            self.x_stat = shared_from.x_stat
+            self.x_dyn = shared_from.x_dyn
+            self.y = shared_from.y
+            self.basin_std = shared_from.basin_std
+            self.dates = shared_from.dates
+            self.gid_list = []
+            sample_gid_chunks = []
+            sample_t_chunks = []
+            for gid in df_static.index:
+                x_arr = self.x_dyn[gid]
+                y_arr = self.y[gid]
+                dates_idx = self.dates[gid]
+                if len(y_arr) < self.total_hours:
+                    continue
+                in_split = (dates_idx >= start_date) & (dates_idx < end_exclusive)
+                row_has_nan = np.isnan(x_arr).any(axis=1).astype(np.int32)
+                csum = np.concatenate(([0], np.cumsum(row_has_nan)))
+                t_idx = np.arange(self.total_hours - 1, len(y_arr), dtype=np.int32)
+                win_nans = csum[t_idx + 1] - csum[t_idx + 1 - self.total_hours]
+                valid_mask = in_split[t_idx] & ~np.isnan(y_arr[t_idx]) & (win_nans == 0)
+                valid_t = t_idx[valid_mask]
+                if len(valid_t) > 0:
+                    gid_i = len(self.gid_list)
+                    self.gid_list.append(gid)
+                    sample_gid_chunks.append(np.full(len(valid_t), gid_i, dtype=np.int32))
+                    sample_t_chunks.append(valid_t)
+        else:
+            self.x_stat: dict[str, np.ndarray] = {}
+            self.x_dyn: dict[str, np.ndarray] = {}
+            self.y: dict[str, np.ndarray] = {}
+            self.basin_std: dict[str, float] = {}
+            self.dates: dict[str, pd.DatetimeIndex] = {}
+            self.gid_list: list[str] = []
+            sample_gid_chunks: list[np.ndarray] = []
+            sample_t_chunks: list[np.ndarray] = []
 
-        for gid, row in zip(df_static.index, norm_stat):
-            self.x_stat[gid] = row
+            for gid, row in zip(df_static.index, norm_stat):
+                self.x_stat[gid] = row
 
-            npz_path = hourly_dir / f"{gid}.npz"
-            if npz_path.exists():
-                with np.load(npz_path) as data:
-                    raw_x = data["x_dyn"].astype(np.float32, copy=False)
-                    y_arr = data["y"].astype(np.float32, copy=False)
-                    raw_ts = data["dates_ns"]
-                    ts_unit = "ns" if int(raw_ts[-1]) > 10**16 else "us"
-                    dates_idx = pd.DatetimeIndex(pd.to_datetime(raw_ts, unit=ts_unit))
-                x_arr = (raw_x - dyn_mean) / dyn_std
-            else:
-                df = pd.read_csv(
-                    hourly_dir / f"{gid}.csv", parse_dates=["date"], index_col="date"
-                )
-                x_arr = (df[dyn_cols].to_numpy(dtype=np.float32) - dyn_mean) / dyn_std
-                y_arr = df[target_col].to_numpy(dtype=np.float32)
-                dates_idx = pd.DatetimeIndex(df.index)
+                npz_path = hourly_dir / f"{gid}.npz"
+                if npz_path.exists():
+                    with np.load(npz_path) as data:
+                        raw_x = data["x_dyn"].astype(np.float32, copy=False)
+                        y_arr = data["y"].astype(np.float32, copy=False)
+                        raw_ts = data["dates_ns"]
+                        ts_unit = "ns" if int(raw_ts[-1]) > 10**16 else "us"
+                        dates_idx = pd.DatetimeIndex(pd.to_datetime(raw_ts, unit=ts_unit))
+                    x_arr = (raw_x - dyn_mean) / dyn_std
+                else:
+                    df = pd.read_csv(
+                        hourly_dir / f"{gid}.csv", parse_dates=["date"], index_col="date"
+                    )
+                    x_arr = (df[dyn_cols].to_numpy(dtype=np.float32) - dyn_mean) / dyn_std
+                    y_arr = df[target_col].to_numpy(dtype=np.float32)
+                    dates_idx = pd.DatetimeIndex(df.index)
 
-            self.x_dyn[gid] = x_arr
-            self.y[gid] = y_arr
-            # En cuencas no vistas (spatial split test), `gid` no existe en basin_std de train
-            self.basin_std[gid] = float(stats["basin_std"].get(gid, 1.0))
-            self.dates[gid] = dates_idx
+                self.x_dyn[gid] = x_arr
+                self.y[gid] = y_arr
+                # En cuencas no vistas (spatial split test), `gid` no existe en basin_std de train
+                self.basin_std[gid] = float(stats["basin_std"].get(gid, 1.0))
+                self.dates[gid] = dates_idx
 
-            if len(y_arr) < self.total_hours:
-                continue
+                if len(y_arr) < self.total_hours:
+                    continue
 
-            in_split = (dates_idx >= start_date) & (dates_idx < end_exclusive)
-            row_has_nan = np.isnan(x_arr).any(axis=1).astype(np.int32)
-            csum = np.concatenate(([0], np.cumsum(row_has_nan)))
+                in_split = (dates_idx >= start_date) & (dates_idx < end_exclusive)
+                row_has_nan = np.isnan(x_arr).any(axis=1).astype(np.int32)
+                csum = np.concatenate(([0], np.cumsum(row_has_nan)))
 
-            t_idx = np.arange(self.total_hours - 1, len(y_arr), dtype=np.int32)
-            win_nans = csum[t_idx + 1] - csum[t_idx + 1 - self.total_hours]
-            valid_mask = in_split[t_idx] & ~np.isnan(y_arr[t_idx]) & (win_nans == 0)
-            valid_t = t_idx[valid_mask]
-            if len(valid_t) > 0:
-                gid_i = len(self.gid_list)
-                self.gid_list.append(gid)
-                sample_gid_chunks.append(np.full(len(valid_t), gid_i, dtype=np.int32))
-                sample_t_chunks.append(valid_t)
+                t_idx = np.arange(self.total_hours - 1, len(y_arr), dtype=np.int32)
+                win_nans = csum[t_idx + 1] - csum[t_idx + 1 - self.total_hours]
+                valid_mask = in_split[t_idx] & ~np.isnan(y_arr[t_idx]) & (win_nans == 0)
+                valid_t = t_idx[valid_mask]
+                if len(valid_t) > 0:
+                    gid_i = len(self.gid_list)
+                    self.gid_list.append(gid)
+                    sample_gid_chunks.append(np.full(len(valid_t), gid_i, dtype=np.int32))
+                    sample_t_chunks.append(valid_t)
 
         if sample_gid_chunks:
             self._sample_gid_idx = np.concatenate(sample_gid_chunks)

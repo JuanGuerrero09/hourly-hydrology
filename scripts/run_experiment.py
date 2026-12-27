@@ -57,7 +57,9 @@ def build_model(cfg: dict) -> torch.nn.Module:
     raise ValueError(f"Modelo desconocido: {model_type}")
 
 
-def build_dataset(cfg: dict, split: str) -> torch.utils.data.Dataset:
+def build_dataset(
+    cfg: dict, split: str, shared_from: MultiFreqDataset | None = None
+) -> torch.utils.data.Dataset:
     data_cfg = cfg["data"]
     ds_mode = cfg.get("dataset_mode")
     gauge_ids = None
@@ -73,6 +75,7 @@ def build_dataset(cfg: dict, split: str) -> torch.utils.data.Dataset:
             gauge_ids=gauge_ids,
             splits=data_cfg.get("splits"),
             return_daily_target=bool(cfg.get("predict_daily", False)),
+            shared_from=shared_from,
         )
     return HydroDataset(
         daily_dir=Path(data_cfg["daily_dir"]),
@@ -97,6 +100,9 @@ def main() -> None:
     parser.add_argument(
         "--no-resume", action="store_true", help="Ignorar last_checkpoint.pt y empezar desde época 1."
     )
+    parser.add_argument(
+        "--num-workers", type=int, default=2, help="Workers del DataLoader (usa 0 en Colab T4 con 12 GB RAM)."
+    )
     args = parser.parse_args()
 
     with open(args.config, "r", encoding="utf-8") as f:
@@ -106,7 +112,8 @@ def main() -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
 
     train_ds = build_dataset(cfg, split="train")
-    val_ds = build_dataset(cfg, split="val")
+    shared = train_ds if isinstance(train_ds, MultiFreqDataset) else None
+    val_ds = build_dataset(cfg, split="val", shared_from=shared)
     print(
         f"[{cfg['experiment_id']}] Ventanas -> train: {len(train_ds)} | val: {len(val_ds)}"
     )
@@ -116,7 +123,7 @@ def main() -> None:
         train_ds,
         batch_size=cfg["batch_size"],
         shuffle=True,
-        num_workers=2,
+        num_workers=args.num_workers,
         pin_memory=pin_memory,
     )
     val_gen = None
@@ -129,7 +136,7 @@ def main() -> None:
         batch_size=cfg["batch_size"],
         shuffle=val_shuffle,
         generator=val_gen,
-        num_workers=2,
+        num_workers=args.num_workers,
         pin_memory=pin_memory,
     )
 
