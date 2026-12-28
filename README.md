@@ -55,24 +55,48 @@ Fifty catchments split into 40 training catchments (2001-2015 train, 2016-2018 v
 | E7c | MTS-LSTM (dual head + consistency) | 40 seen | 0.773 (0.121) | 0.765 (0.148) | -8.86 (16.64) |
 | E7c | MTS-LSTM (dual head + consistency) | 10 unseen | 0.584 (1.566) | 0.413 (0.420) | 5.58 (71.69) |
 
-Full diagnostic plots (CDF curves, EA-LSTM input-gate PCA, hydrographs, and per-stratum breakdowns) are in `notebooks/results.ipynb`, and the detailed experimental protocol is in `EXPERIMENTS.md`.
+### Block 4: Nested-safe PUB-642 with AIFS-compatible forcings (test 2019-2024)
+
+All 642 fast-responding catchments (`50-500 km^2`, >=90% data completeness, >=95% area inside Germany) trained with the 7 basin-averaged forcings matching ECMWF AIFS surface variables (`tp`, `2t`, `ssrd`, `sp`, `2d`/RH, `10u`/`10v`, `tcc`; excluding 1 km radar `precipitation_stdev`). Catchment polygons from `CAMELS_DE_1h_catchments.gpkg` are grouped by connected components (>=5% area overlap -> 452 independent components) so no nested pair crosses train and test splits: 530 `Seen-Temporal` basins (2001-2015 train, 2016-2018 val), 68 `PUB-Nearby` basins in the same hydroclimatic regions (0% polygon overlap), and 44 `PUB-Regime` basins held out as a complete Northern Lowlands block (`elev_mean < 200 m`, median sand 62.5%).
+
+| Run | Model (params, L4 s/ep) | Group | NSE | KGE | r | alpha | beta | FHV (%) |
+| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| E8a | MF-LSTM (77k, 448s) | Seen (530) | 0.747 (0.190) | 0.725 (0.194) | 0.894 (0.060) | 0.96 (0.27) | 1.12 (0.26) | -0.7 (27.5) |
+| E8a | MF-LSTM (77k, 448s) | PUB-Nearby (68) | 0.549 (0.407) | 0.470 (0.403) | 0.878 (0.101) | 0.94 (0.67) | 1.18 (0.51) | -2.3 (58.1) |
+| E8a | MF-LSTM (77k, 448s) | PUB-Regime (44) | -1.024 (8.152) | -0.314 (2.216) | 0.793 (0.126) | 1.90 (1.86) | 1.78 (1.72) | 60.1 (145.8) |
+| E8b | MTS-LSTM (186k, 704s) | Seen (530) | 0.762 (0.210) | 0.731 (0.190) | 0.900 (0.056) | 0.96 (0.26) | 1.13 (0.26) | 0.2 (26.8) |
+| E8b | MTS-LSTM (186k, 704s) | PUB-Nearby (68) | 0.635 (0.473) | 0.508 (0.407) | 0.874 (0.093) | 0.93 (0.45) | 1.14 (0.50) | -5.2 (48.0) |
+| E8b | MTS-LSTM (186k, 704s) | PUB-Regime (44) | -7.348 (15.788) | -1.879 (2.408) | 0.810 (0.120) | 2.80 (2.50) | 2.06 (2.27) | 120.1 (170.8) |
+| E8c | MTS-LSTM + Cons. (186k, 773s) | Seen (530) | 0.762 (0.195) | 0.747 (0.209) | 0.905 (0.054) | 0.98 (0.23) | 1.15 (0.24) | 2.1 (22.8) |
+| E8c | MTS-LSTM + Cons. (186k, 773s) | PUB-Nearby (68) | 0.610 (0.487) | 0.558 (0.427) | 0.886 (0.075) | 0.98 (0.48) | 1.17 (0.49) | -1.3 (41.2) |
+| E8c | MTS-LSTM + Cons. (186k, 773s) | PUB-Regime (44) | -4.265 (10.906) | -0.635 (2.368) | 0.681 (0.228) | 2.04 (2.53) | 1.82 (2.42) | 88.0 (228.3) |
+
+MTS-LSTM leads in-regime (`Seen` and `PUB-Nearby`), whereas the smaller MF-LSTM degrades less severely out-of-regime (`PUB-Regime`). In the Northern Lowlands, temporal correlation stays high (`r = 0.79-0.81`), and the negative NSE comes from volume (`beta = 1.78-2.06`) and amplitude (`alpha = 1.90-2.80`) overestimation when extrapolating to flat sandy soils.
+
+Full diagnostic plots (CDF curves, KGE decomposition, Germany maps, EA-LSTM input-gate PCA, and flood hydrographs) are in `notebooks/results.ipynb`, `notebooks/pub642_analysis.ipynb` (Spanish), and `notebooks/pub642_analysis_en.ipynb` (English). The detailed experimental protocol is in `EXPERIMENTS.md`.
 
 ## Repository layout
 
 ```text
 .
-├── configs/                 # YAML configs for E1 through E7c
+├── configs/                 # YAML configs for E1 through E8c
 ├── notebooks/
-│   ├── colab_runner.ipynb   # Thin launcher for GPU training on Google Colab
-│   └── results.ipynb        # Evaluation tables and diagnostic plots
+│   ├── colab_runner.ipynb         # Thin launcher for Blocks 1-3 on Google Colab
+│   ├── colab_pub642_runner.ipynb  # Colab L4 launcher for Block 4 (PUB-642)
+│   ├── results.ipynb              # Evaluation tables and plots (Blocks 1-3)
+│   ├── pub642_analysis.ipynb      # Step-by-step PUB-642 analysis (Spanish)
+│   └── pub642_analysis_en.ipynb   # Step-by-step PUB-642 analysis (English)
 ├── scripts/
 │   ├── 01_explore_and_sample.py     # Stratified catchment sampling
 │   ├── 02_preprocess_and_scale.py   # Daily aggregation (100 basins, 2001-2018)
 │   ├── 03_preprocess_hourly.py      # Hourly prep (35 basins, 2001-2018)
 │   ├── 04_preprocess_spatial_50.py  # Hourly prep (50 basins, 2001-2024, 40/10 split)
+│   ├── 05_preprocess_pub_642.py     # Nested-safe PUB-642 prep (7 AIFS forcings, .npz)
 │   ├── smoke_test.py                # Fast CPU sanity check (2 basins, 2 epochs)
 │   ├── run_experiment.py            # Main training entry point from YAML config
-│   └── eval_spatial_50.py           # GPU evaluation for E7a/E7b/E7c (seen vs. unseen)
+│   ├── eval_spatial_50.py           # GPU evaluation for E7a/E7b/E7c (seen vs. unseen)
+│   ├── eval_pub_642.py              # GPU evaluation for E8a/E8b/E8c (3 PUB groups)
+│   └── plot_pub642_map.py           # Germany polygon map for PUB-642 spatial split
 ├── src/hourly_hydrology/
 │   ├── data/                # HydroDataset and MultiFreqDataset (MF / MTS)
 │   ├── models/              # lstm.py, ealstm.py, mflstm.py, mtslstm.py
@@ -101,6 +125,7 @@ uv run python scripts/01_explore_and_sample.py
 uv run python scripts/02_preprocess_and_scale.py
 uv run python scripts/03_preprocess_hourly.py
 uv run python scripts/04_preprocess_spatial_50.py
+uv run python scripts/05_preprocess_pub_642.py
 ```
 
 ### 2. Run tests and smoke check
@@ -116,13 +141,14 @@ Any experiment can be launched from its YAML config. Training automatically resu
 
 ```bash
 uv run python scripts/run_experiment.py --config configs/e1_lstm_daily.yaml
-uv run python scripts/run_experiment.py --config configs/e7c_mtslstm_consistent_spatial50.yaml
+uv run python scripts/run_experiment.py --config configs/e8a_mflstm_pub642.yaml
 ```
 
-For the 50-basin spatial split evaluation:
+For spatial split evaluation:
 
 ```bash
 uv run python scripts/eval_spatial_50.py --outputs-root outputs
+uv run python scripts/eval_pub_642.py --outputs-root outputs
 ```
 
 ## References
@@ -132,3 +158,4 @@ uv run python scripts/eval_spatial_50.py --outputs-root outputs
 - Gauch, M., Kratzert, F., Klotz, D., Nearing, G., Lin, J., & Hochreiter, S. (2021). Rainfall-runoff prediction at multiple timescales with a single Long Short-Term Memory network. *Hydrology and Earth System Sciences*, 25(4), 2045-2062.
 - Acuña Espinoza, E., Loritz, R., Álvarez Chaves, M., Bäuerle, N., & Ehret, U. (2025). Everything everywhere all at once: A single-cell LSTM network unifying multi-frequency, missing data, and discharge assimilation for robust operational flood forecasting. *Hydrology and Earth System Sciences*.
 - Dolich, A., et al. (2026). CAMELS-DE-1h: hourly hydro-meteorological time series and catchment attributes for Germany. *Earth System Science Data*.
+- Lang, S., et al. (2024). AIFS — ECMWF's data-driven forecasting system. *arXiv preprint arXiv:2406.01465*.
