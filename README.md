@@ -64,6 +64,9 @@ All 642 fast-responding catchments (`50-500 km^2`, >=90% data completeness, >=95
 | E8a | MF-LSTM (77k, 448s) | Seen (530) | 0.747 (0.190) | 0.725 (0.194) | 0.894 (0.060) | 0.96 (0.27) | 1.12 (0.26) | -0.7 (27.5) |
 | E8a | MF-LSTM (77k, 448s) | PUB-Nearby (68) | 0.549 (0.407) | 0.470 (0.403) | 0.878 (0.101) | 0.94 (0.67) | 1.18 (0.51) | -2.3 (58.1) |
 | E8a | MF-LSTM (77k, 448s) | PUB-Regime (44) | -1.024 (8.152) | -0.314 (2.216) | 0.793 (0.126) | 1.90 (1.86) | 1.78 (1.72) | 60.1 (145.8) |
+| E8d | MF-LSTM matched (186.5k, 467s) | Seen (530) | 0.747 (0.236) | 0.717 (0.215) | 0.900 (0.055) | 1.02 (0.27) | 1.16 (0.26) | 4.0 (26.0) |
+| E8d | MF-LSTM matched (186.5k, 467s) | PUB-Nearby (68) | 0.561 (0.535) | 0.487 (0.451) | 0.869 (0.095) | 0.95 (0.56) | 1.16 (0.58) | -3.5 (56.3) |
+| E8d | MF-LSTM matched (186.5k, 467s) | PUB-Regime (44) | -24.733 (43.318) | -3.609 (4.680) | 0.823 (0.137) | 4.45 (3.70) | 3.50 (4.94) | 279.3 (267.2) |
 | E8b | MTS-LSTM (186k, 704s) | Seen (530) | 0.762 (0.210) | 0.731 (0.190) | 0.900 (0.056) | 0.96 (0.26) | 1.13 (0.26) | 0.2 (26.8) |
 | E8b | MTS-LSTM (186k, 704s) | PUB-Nearby (68) | 0.635 (0.473) | 0.508 (0.407) | 0.874 (0.093) | 0.93 (0.45) | 1.14 (0.50) | -5.2 (48.0) |
 | E8b | MTS-LSTM (186k, 704s) | PUB-Regime (44) | -7.348 (15.788) | -1.879 (2.408) | 0.810 (0.120) | 2.80 (2.50) | 2.06 (2.27) | 120.1 (170.8) |
@@ -71,7 +74,7 @@ All 642 fast-responding catchments (`50-500 km^2`, >=90% data completeness, >=95
 | E8c | MTS-LSTM + Cons. (186k, 773s) | PUB-Nearby (68) | 0.610 (0.487) | 0.558 (0.427) | 0.886 (0.075) | 0.98 (0.48) | 1.17 (0.49) | -1.3 (41.2) |
 | E8c | MTS-LSTM + Cons. (186k, 773s) | PUB-Regime (44) | -4.265 (10.906) | -0.635 (2.368) | 0.681 (0.228) | 2.04 (2.53) | 1.82 (2.42) | 88.0 (228.3) |
 
-MTS-LSTM leads in-regime (`Seen` and `PUB-Nearby`), whereas the smaller MF-LSTM degrades less severely out-of-regime (`PUB-Regime`). In the Northern Lowlands, temporal correlation stays high (`r = 0.79-0.81`), and the negative NSE comes from volume (`beta = 1.78-2.06`) and amplitude (`alpha = 1.90-2.80`) overestimation when extrapolating to flat sandy soils.
+At matched parameter count (186k), MTS-LSTM remains ahead of MF-LSTM (`E8d`) across all three spatial groups, showing an architectural advantage. Under regime shift (`PUB-Regime`), temporal correlation stays high (`r = 0.79-0.82`), and keeping parameter count smaller (`E8a`, 77k) rather than architecture alone limits volume (`beta`) and amplitude (`alpha`) overestimation on flat sandy soils.
 
 Full diagnostic plots (CDF curves, KGE decomposition, Germany maps, EA-LSTM input-gate PCA, and flood hydrographs) are in `notebooks/results.ipynb`, `notebooks/pub642_analysis.ipynb` (Spanish), and `notebooks/pub642_analysis_en.ipynb` (English). The detailed experimental protocol is in `EXPERIMENTS.md`.
 
@@ -163,7 +166,7 @@ uv run python scripts/eval_pub_642.py --outputs-root outputs
 | 2026-12-26 | Scaled to `PUB-642` (`E8a`–`E8c`): 642 catchments (`50–500 km^2`), 7 AIFS-compatible forcings, geometric nested-catchment control (452 connected components, 0% overlap), and L4 Colab runner. |
 | 2026-12-27 | Completed `E8a`, `E8b`, and `E8c` training and test evaluation (2019–2024) on `Seen (530)`, `PUB-Nearby (68)`, and `PUB-Regime` Northern Lowlands (`44`). |
 | 2026-12-28 | Added bilingual step-by-step analysis notebooks (`pub642_analysis.ipynb`, `pub642_analysis_en.ipynb`) and Germany polygon map script (`plot_pub642_map.py`). |
-| 2027-01-02 | Added parameter-matched `MF-LSTM` (`E8d`, `hidden_size=205`, ~186k params) to isolate architecture vs. capacity effects. |
+| 2027-01-02 | Trained and evaluated parameter-matched `MF-LSTM` (`E8d`, `hidden_size=205`, 186.5k params) to separate architecture vs. capacity effects across all 642 basins. |
 
 ## References
 
