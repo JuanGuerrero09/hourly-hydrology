@@ -151,6 +151,20 @@ uv run python scripts/eval_spatial_50.py --outputs-root outputs
 uv run python scripts/eval_pub_642.py --outputs-root outputs
 ```
 
+## Project timeline
+
+| Date | Milestone |
+| :--- | :--- |
+| 2026-11-29 | Initial repository setup and experimental protocol (`EXPERIMENTS.md`). |
+| 2026-12-09 | Block 1 complete: daily regional baselines (`E1`–`E3`) with `LSTM`, `EA-LSTM`, and `NSE*` vs. `MSE` loss on 100 basins. |
+| 2026-12-10 | Block 2 hourly pipeline (`E4` 168 h / 336 h and `E5` daily on 35 fast-responding catchments). |
+| 2026-12-11 | Implemented `MF-LSTM` (`E6a`) and `MTS-LSTM` (`E6b`) for 1-year hourly memory, plus evaluation and diagnostic plots (`results.ipynb`). |
+| 2026-12-14 | Added dual-head `MTS-LSTM` with cross-timescale consistency loss (`E7c`) and 50-basin spatial split (`E7a`–`E7c`, 40 seen / 10 unseen, 2001–2024). |
+| 2026-12-26 | Scaled to `PUB-642` (`E8a`–`E8c`): 642 catchments (`50–500 km^2`), 7 AIFS-compatible forcings, geometric nested-catchment control (452 connected components, 0% overlap), and L4 Colab runner. |
+| 2026-12-27 | Completed `E8a`, `E8b`, and `E8c` training and test evaluation (2019–2024) on `Seen (530)`, `PUB-Nearby (68)`, and `PUB-Regime` Northern Lowlands (`44`). |
+| 2026-12-28 | Added bilingual step-by-step analysis notebooks (`pub642_analysis.ipynb`, `pub642_analysis_en.ipynb`) and Germany polygon map script (`plot_pub642_map.py`). |
+| 2027-01-02 | Added parameter-matched `MF-LSTM` (`E8d`, `hidden_size=205`, ~186k params) to isolate architecture vs. capacity effects. |
+
 ## References
 
 - Kratzert, F., Klotz, D., Brenner, C., Schulz, K., & Herrnegger, M. (2018). Rainfall-runoff modelling using Long Short-Term Memory (LSTM) networks. *Hydrology and Earth System Sciences*, 22(11), 6005-6022.

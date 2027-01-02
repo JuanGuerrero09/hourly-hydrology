@@ -1,0 +1,31 @@
+# E8d: MF-LSTM en PUB-642 con 205 de hidden size (50–500 km², 7 variables AIFS, control de cuencas anidadas)
+experiment_id: e8d_mflstm_matched_pub642
+model: mflstm
+resolution: hourly
+dataset_mode: mf
+seq_len: 313
+dyn_dim: 7
+stat_dim: 12
+use_static: true
+hidden_size: 205
+dropout: 0.4
+batch_size: 1024
+loss: nse_star
+nse_eps: 0.005
+epochs: 15
+max_batches_per_epoch: 5000
+max_val_batches: 1500
+lr: 0.0005
+lr_schedule:
+  6: 0.0002
+  11: 0.00005
+patience: 4
+grad_clip: 1.0
+checkpoint_every: 1
+seed: 42
+data:
+  daily_dir: data/processed/pub_642
+  static_path: data/processed/static_attributes_pub642.csv
+  stats_path: data/processed/scaler_stats_pub642.json
+  gauge_ids_path: data/processed/basins_pub642_train.csv
+output_dir: outputs/e8d_mflstm_matched_pub642

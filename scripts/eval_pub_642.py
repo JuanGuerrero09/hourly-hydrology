@@ -30,6 +30,7 @@ EXPERIMENTS = [
     ("e8a_mflstm_pub642", Path("configs/e8a_mflstm_pub642.yaml")),
     ("e8b_mtslstm_pub642", Path("configs/e8b_mtslstm_pub642.yaml")),
     ("e8c_mtslstm_consistent_pub642", Path("configs/e8c_mtslstm_consistent_pub642.yaml")),
+    ("e8d_mflstm_matched_pub642", Path("configs/e8d_mflstm_matched_pub642.yaml")),
 ]
 
 
@@ -55,6 +56,18 @@ def main() -> None:
         action="store_true",
         help="Guardar también predicciones horarias de las 530 vistas (archivo más grande).",
     )
+    parser.add_argument(
+        "--only",
+        nargs="+",
+        default=None,
+        help="Lista opcional de experiment_id a evaluar (ej. --only e8d_mflstm_matched_pub642).",
+    )
+    parser.add_argument(
+        "--prefix",
+        type=str,
+        default="pub642",
+        help="Prefijo de los archivos de salida (<prefix>_metrics.csv y <prefix>_unseen_cache.pkl).",
+    )
     args = parser.parse_args()
 
     save_dir = args.save_dir or args.outputs_root
@@ -77,7 +90,13 @@ def main() -> None:
     metrics_rows: list[pd.DataFrame] = []
     comparison_dict: dict[str, pd.DataFrame] = {}
 
-    for exp_id, cfg_path in EXPERIMENTS:
+    selected = (
+        [(eid, cfgp) for eid, cfgp in EXPERIMENTS if eid in set(args.only)]
+        if args.only
+        else EXPERIMENTS
+    )
+
+    for exp_id, cfg_path in selected:
         ckpt_path = args.outputs_root / exp_id / "best_model.pt"
         if not ckpt_path.exists():
             print(f"[SKIP] No se encontró {ckpt_path}")
@@ -117,10 +136,10 @@ def main() -> None:
         return
 
     all_metrics_df = pd.concat(metrics_rows, ignore_index=True)
-    csv_path = save_dir / "pub642_metrics.csv"
+    csv_path = save_dir / f"{args.prefix}_metrics.csv"
     all_metrics_df.to_csv(csv_path, index=False)
 
-    cache_path = save_dir / "pub642_unseen_cache.pkl"
+    cache_path = save_dir / f"{args.prefix}_unseen_cache.pkl"
     save_eval_cache(cache_payload, cache_path)
 
     cols = ["nse", "kge", "r", "alpha", "beta", "fhv", "flv", "delta_t_peak"]
